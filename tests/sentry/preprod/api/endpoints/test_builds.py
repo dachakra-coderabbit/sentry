@@ -193,6 +193,14 @@ class BuildsEndpointTest(APITestCase):
         assert response.status_code == 400
         assert response.json() == {"detail": "Invalid key for this search: no_such_key"}
 
+    def test_query_rejects_array_membership(self) -> None:
+        self.create_preprod_artifact(app_id="foo")
+        response = self._request({"query": "app_id[*]:foo"})
+        assert response.status_code == 400
+        assert response.json() == {
+            "detail": "Array membership filters are not supported in this search."
+        }
+
     def test_query_app_id_equals(self) -> None:
         self.create_preprod_artifact(app_id="foo")
         self.create_preprod_artifact(app_id="bar")

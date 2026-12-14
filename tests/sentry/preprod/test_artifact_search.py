@@ -24,6 +24,16 @@ from sentry.preprod.snapshots.models import PreprodSnapshotComparison
 from sentry.testutils.cases import TestCase
 
 
+class ApplyFiltersTest(TestCase):
+    def test_rejects_unmapped_relationship_key(self) -> None:
+        search_filter = SearchFilter(SearchKey("unlisted_relation__field"), "=", SearchValue("foo"))
+
+        with pytest.raises(InvalidSearchQuery, match="Invalid key for this search"):
+            apply_filters(
+                PreprodArtifact.objects.get_queryset(), [search_filter], self.organization
+            )
+
+
 class GetSequentialBaseArtifactTest(TestCase):
     def _create_artifact_with_metrics(
         self,
