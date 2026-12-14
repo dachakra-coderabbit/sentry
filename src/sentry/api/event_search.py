@@ -827,6 +827,9 @@ class SearchConfig[TAllowBoolean: (Literal[True], Literal[False]) = Literal[True
     # literals they have always been
     allow_regex: bool = False
 
+    # Whether to accept the [*] array membership syntax.
+    allow_array_includes: bool = True
+
     # Disallow the use of the !has filter
     allow_not_has_filter: bool = True
 
@@ -2053,6 +2056,8 @@ class SearchVisitor(NodeVisitor[list[QueryToken]]):
         return SearchKey(f"{inner}")
 
     def visit_array_includes_key(self, node: Node, children: tuple[SearchKey]) -> SearchKey:
+        if not self.config.allow_array_includes:
+            raise InvalidSearchQuery("Array membership filters are not supported in this search.")
         return children[0]
 
     def visit_array_includes_filter(

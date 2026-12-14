@@ -26,6 +26,34 @@ from sentry.preprod.models import (
 )
 from sentry.preprod.snapshots.models import PreprodSnapshotComparison
 
+FIELD_MAPPINGS: dict[str, str] = {
+    "app_id": "app_id",
+    "app_name": "mobile_app_info__app_name",
+    "build_configuration_name": "build_configuration__name",
+    "build_number": "mobile_app_info__build_number",
+    "build_version": "mobile_app_info__build_version",
+    "download_count": "download_count",
+    "download_size": "download_size",
+    "git_base_ref": "commit_comparison__base_ref",
+    "git_base_sha": "commit_comparison__base_sha",
+    "git_head_ref": "commit_comparison__head_ref",
+    "git_head_sha": "commit_comparison__head_sha",
+    "git_pr_number": "commit_comparison__pr_number",
+    "distribution_error_code": "installable_app_error_code",
+    "image_count": "preprodsnapshotmetrics__image_count",
+    "images_added": "preprodsnapshotmetrics__snapshot_comparisons_head_metrics__images_added",
+    "images_changed": "preprodsnapshotmetrics__snapshot_comparisons_head_metrics__images_changed",
+    "images_removed": "preprodsnapshotmetrics__snapshot_comparisons_head_metrics__images_removed",
+    "images_renamed": "preprodsnapshotmetrics__snapshot_comparisons_head_metrics__images_renamed",
+    "images_skipped": "preprodsnapshotmetrics__snapshot_comparisons_head_metrics__images_skipped",
+    "images_unchanged": "preprodsnapshotmetrics__snapshot_comparisons_head_metrics__images_unchanged",
+    "install_size": "install_size",
+    "installable": "installable",
+    "platform_name": "platform_name",
+    "size_state": "preprodartifactsizemetrics__state",
+    "state": "state",
+}
+
 search_config = SearchConfig.create_from(
     SearchConfig(),
     # Text keys we allow operators to be used on
@@ -63,38 +91,9 @@ search_config = SearchConfig.create_from(
         "is_approved",
     },
     # Allowed search keys
-    allowed_keys={
-        "app_id",
-        "app_name",
-        "snapshot_status",
-        "build_configuration_name",
-        "build_number",
-        "build_version",
-        "distribution_error_code",
-        "download_count",
-        "download_size",
-        "git_base_ref",
-        "git_base_sha",
-        "git_head_ref",
-        "git_head_sha",
-        "git_pr_number",
-        "has",
-        "image_count",
-        "images_added",
-        "images_changed",
-        "images_removed",
-        "images_renamed",
-        "images_skipped",
-        "images_unchanged",
-        "install_groups",
-        "install_size",
-        "installable",
-        "is",
-        "is_approved",
-        "platform_name",
-        "size_state",
-        "state",
-    },
+    allowed_keys=set(FIELD_MAPPINGS)
+    | {"has", "is", "install_groups", "is_approved", "snapshot_status"},
+    allow_array_includes=False,
     # Enable boolean operators
     # allow_boolean=True,
     # Enable wildcard free text search
@@ -116,27 +115,6 @@ def get_field_type(key: str) -> str | None:
         return "byte"
     return None
 
-
-FIELD_MAPPINGS: dict[str, str] = {
-    "app_name": "mobile_app_info__app_name",
-    "build_configuration_name": "build_configuration__name",
-    "build_number": "mobile_app_info__build_number",
-    "build_version": "mobile_app_info__build_version",
-    "git_base_ref": "commit_comparison__base_ref",
-    "git_base_sha": "commit_comparison__base_sha",
-    "git_head_ref": "commit_comparison__head_ref",
-    "git_head_sha": "commit_comparison__head_sha",
-    "git_pr_number": "commit_comparison__pr_number",
-    "distribution_error_code": "installable_app_error_code",
-    "image_count": "preprodsnapshotmetrics__image_count",
-    "images_added": "preprodsnapshotmetrics__snapshot_comparisons_head_metrics__images_added",
-    "images_changed": "preprodsnapshotmetrics__snapshot_comparisons_head_metrics__images_changed",
-    "images_removed": "preprodsnapshotmetrics__snapshot_comparisons_head_metrics__images_removed",
-    "images_renamed": "preprodsnapshotmetrics__snapshot_comparisons_head_metrics__images_renamed",
-    "images_skipped": "preprodsnapshotmetrics__snapshot_comparisons_head_metrics__images_skipped",
-    "images_unchanged": "preprodsnapshotmetrics__snapshot_comparisons_head_metrics__images_unchanged",
-    "size_state": "preprodartifactsizemetrics__state",
-}
 
 SIZE_STATE_VALUES: dict[str, int] = {
     member.name.lower(): member.value for member in PreprodArtifactSizeMetrics.SizeAnalysisState
@@ -317,26 +295,6 @@ def apply_filters(
             queryset = queryset.filter(search_query)
             continue
 
-        db_field = FIELD_MAPPINGS.get(name, name)
-
-        if name == "size_state":
-            values = token.value.value if token.is_in_filter else [token.value.value]
-            q = Q(**{f"{db_field}__in": [_translate_size_state(v) for v in values]})
-            if token.is_negation:
-                queryset = queryset.exclude(q)
-            else:
-                queryset = queryset.filter(q)
-            continue
-
-        if name == "distribution_error_code":
-            values = token.value.value if token.is_in_filter else [token.value.value]
-            q = Q(**{f"{db_field}__in": [_translate_distribution_error_code(v) for v in values]})
-            if token.is_negation:
-                queryset = queryset.exclude(q)
-            else:
-                queryset = queryset.filter(q)
-            continue
-
         if name == "install_groups":
             if token.value.value == "":
                 raise InvalidSearchQuery("Enter at least one install group.")
@@ -453,6 +411,28 @@ def apply_filters(
                 queryset = queryset.filter(~combined)
             else:
                 queryset = queryset.filter(combined)
+            continue
+
+        db_field = FIELD_MAPPINGS.get(name)
+        if db_field is None:
+            raise InvalidSearchQuery(f"Invalid key for this search: {name}")
+
+        if name == "size_state":
+            values = token.value.value if token.is_in_filter else [token.value.value]
+            q = Q(**{f"{db_field}__in": [_translate_size_state(v) for v in values]})
+            if token.is_negation:
+                queryset = queryset.exclude(q)
+            else:
+                queryset = queryset.filter(q)
+            continue
+
+        if name == "distribution_error_code":
+            values = token.value.value if token.is_in_filter else [token.value.value]
+            q = Q(**{f"{db_field}__in": [_translate_distribution_error_code(v) for v in values]})
+            if token.is_negation:
+                queryset = queryset.exclude(q)
+            else:
+                queryset = queryset.filter(q)
             continue
 
         # We don't have to handle boolean operators or parens here
